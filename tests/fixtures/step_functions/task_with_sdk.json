@@ -1,0 +1,69 @@
+{
+  "Comment": "Workflow demonstrating Task states with various resource types",
+  "StartAt": "InvokeLambda",
+  "States": {
+    "InvokeLambda": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:us-east-2:123456789012:function:my-function",
+      "Parameters": {
+        "operation": "process",
+        "data.$": "$.input"
+      },
+      "ResultSelector": {
+        "processedData.$": "$.Payload",
+        "statusCode.$": "$.StatusCode"
+      },
+      "ResultPath": "$.lambdaResult",
+      "Next": "PutToS3"
+    },
+    "PutToS3": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:s3:putObject",
+      "Parameters": {
+        "Bucket": "my-bucket",
+        "Key.$": "States.Format('results/{}.json', $.id)",
+        "Body.$": "States.JsonToString($.lambdaResult)"
+      },
+      "ResultPath": "$.s3Result",
+      "Next": "SendNotification"
+    },
+    "SendNotification": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:sns:publish",
+      "Parameters": {
+        "TopicArn": "arn:aws:sns:us-east-2:123456789012:notifications",
+        "Message.$": "States.Format('Processing complete for ID: {}', $.id)",
+        "Subject": "Workflow Complete"
+      },
+      "ResultPath": "$.snsResult",
+      "Next": "UpdateDynamoDB"
+    },
+    "UpdateDynamoDB": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::aws-sdk:dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "workflow-status",
+        "Key": {
+          "id": {
+            "S.$": "$.id"
+          }
+        },
+        "UpdateExpression": "SET #status = :status, #timestamp = :timestamp",
+        "ExpressionAttributeNames": {
+          "#status": "status",
+          "#timestamp": "updatedAt"
+        },
+        "ExpressionAttributeValues": {
+          ":status": {
+            "S": "COMPLETED"
+          },
+          ":timestamp": {
+            "S.$": "$$.State.EnteredTime"
+          }
+        }
+      },
+      "ResultPath": "$.dynamoResult",
+      "End": true
+    }
+  }
+}

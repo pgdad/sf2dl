@@ -1,0 +1,56 @@
+{
+  "Comment": "Map state for iterating over arrays",
+  "StartAt": "PrepareItems",
+  "States": {
+    "PrepareItems": {
+      "Type": "Pass",
+      "Result": {
+        "items": [
+          {"id": 1, "name": "Item1", "value": 100},
+          {"id": 2, "name": "Item2", "value": 200},
+          {"id": 3, "name": "Item3", "value": 300}
+        ]
+      },
+      "Next": "ProcessItems"
+    },
+    "ProcessItems": {
+      "Type": "Map",
+      "ItemsPath": "$.items",
+      "MaxConcurrency": 2,
+      "ItemSelector": {
+        "itemId.$": "$$.Map.Item.Value.id",
+        "itemName.$": "$$.Map.Item.Value.name",
+        "itemValue.$": "$$.Map.Item.Value.value",
+        "index.$": "$$.Map.Item.Index"
+      },
+      "ItemProcessor": {
+        "ProcessorConfig": {
+          "Mode": "INLINE"
+        },
+        "StartAt": "TransformItem",
+        "States": {
+          "TransformItem": {
+            "Type": "Pass",
+            "Parameters": {
+              "processedId.$": "$.itemId",
+              "doubledValue.$": "States.MathAdd($.itemValue, $.itemValue)",
+              "label.$": "States.Format('Processed: {}', $.itemName)"
+            },
+            "End": true
+          }
+        }
+      },
+      "ResultPath": "$.processedItems",
+      "Next": "Summarize"
+    },
+    "Summarize": {
+      "Type": "Pass",
+      "Parameters": {
+        "originalCount.$": "States.ArrayLength($.items)",
+        "processedCount.$": "States.ArrayLength($.processedItems)",
+        "results.$": "$.processedItems"
+      },
+      "End": true
+    }
+  }
+}

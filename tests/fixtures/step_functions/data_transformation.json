@@ -1,0 +1,67 @@
+{
+  "Comment": "Workflow demonstrating data transformations with JSONPath and intrinsics",
+  "StartAt": "InputTransform",
+  "States": {
+    "InputTransform": {
+      "Type": "Pass",
+      "InputPath": "$.data",
+      "Parameters": {
+        "extractedValue.$": "$.nested.value",
+        "staticField": "added_statically",
+        "formattedString.$": "States.Format('ID: {}, Name: {}', $.id, $.name)",
+        "arrayFromValues.$": "States.Array($.a, $.b, $.c)",
+        "uuid.$": "States.UUID()"
+      },
+      "ResultPath": "$.transformed",
+      "Next": "ArrayOperations"
+    },
+    "ArrayOperations": {
+      "Type": "Pass",
+      "Parameters": {
+        "original.$": "$.items",
+        "length.$": "States.ArrayLength($.items)",
+        "partitioned.$": "States.ArrayPartition($.items, 2)",
+        "hasTarget.$": "States.ArrayContains($.items, 'target')",
+        "firstItem.$": "States.ArrayGetItem($.items, 0)",
+        "unique.$": "States.ArrayUnique($.items)",
+        "range.$": "States.ArrayRange(1, 5, 1)"
+      },
+      "ResultPath": "$.arrayResults",
+      "Next": "StringOperations"
+    },
+    "StringOperations": {
+      "Type": "Pass",
+      "Parameters": {
+        "encoded.$": "States.Base64Encode($.text)",
+        "split.$": "States.StringSplit($.csv, ',')",
+        "formatted.$": "States.Format('Hello, {}! Your score is {}', $.name, $.score)"
+      },
+      "ResultPath": "$.stringResults",
+      "Next": "JsonOperations"
+    },
+    "JsonOperations": {
+      "Type": "Pass",
+      "Parameters": {
+        "merged.$": "States.JsonMerge($.obj1, $.obj2)",
+        "asString.$": "States.JsonToString($.jsonData)",
+        "hash.$": "States.Hash($.jsonData, 'SHA-256')"
+      },
+      "ResultPath": "$.jsonResults",
+      "Next": "MathOperations"
+    },
+    "MathOperations": {
+      "Type": "Pass",
+      "Parameters": {
+        "sum.$": "States.MathAdd($.a, $.b)",
+        "random.$": "States.MathRandom(1, 100)"
+      },
+      "ResultPath": "$.mathResults",
+      "Next": "OutputTransform"
+    },
+    "OutputTransform": {
+      "Type": "Pass",
+      "OutputPath": "$.transformed",
+      "End": true
+    }
+  }
+}

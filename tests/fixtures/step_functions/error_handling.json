@@ -1,0 +1,98 @@
+{
+  "Comment": "Workflow demonstrating retry and catch error handling",
+  "StartAt": "AttemptTask",
+  "States": {
+    "AttemptTask": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:us-east-2:123456789012:function:unreliable-task",
+      "Retry": [
+        {
+          "ErrorEquals": ["Lambda.ServiceException", "Lambda.TooManyRequestsException"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        },
+        {
+          "ErrorEquals": ["States.Timeout"],
+          "IntervalSeconds": 5,
+          "MaxAttempts": 2,
+          "BackoffRate": 1.5
+        },
+        {
+          "ErrorEquals": ["CustomRetryableError"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 5,
+          "BackoffRate": 1.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["ValidationError"],
+          "ResultPath": "$.error",
+          "Next": "HandleValidationError"
+        },
+        {
+          "ErrorEquals": ["NotFoundError"],
+          "ResultPath": "$.error",
+          "Next": "HandleNotFound"
+        },
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "HandleGenericError"
+        }
+      ],
+      "TimeoutSeconds": 30,
+      "Next": "TaskSucceeded"
+    },
+    "TaskSucceeded": {
+      "Type": "Pass",
+      "Result": {"status": "success"},
+      "End": true
+    },
+    "HandleValidationError": {
+      "Type": "Pass",
+      "Parameters": {
+        "status": "validation_failed",
+        "errorDetails.$": "$.error"
+      },
+      "Next": "NotifyAdmin"
+    },
+    "HandleNotFound": {
+      "Type": "Pass",
+      "Parameters": {
+        "status": "not_found",
+        "errorDetails.$": "$.error"
+      },
+      "Next": "CreateMissingResource"
+    },
+    "HandleGenericError": {
+      "Type": "Pass",
+      "Parameters": {
+        "status": "error",
+        "errorDetails.$": "$.error"
+      },
+      "Next": "FailWorkflow"
+    },
+    "NotifyAdmin": {
+      "Type": "Pass",
+      "Result": {"notified": true},
+      "End": true
+    },
+    "CreateMissingResource": {
+      "Type": "Pass",
+      "Result": {"created": true},
+      "Next": "RetryFromStart"
+    },
+    "RetryFromStart": {
+      "Type": "Pass",
+      "Result": {"retrying": true},
+      "End": true
+    },
+    "FailWorkflow": {
+      "Type": "Fail",
+      "Error": "WorkflowFailed",
+      "Cause": "Unrecoverable error occurred"
+    }
+  }
+}

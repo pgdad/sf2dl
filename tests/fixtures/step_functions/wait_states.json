@@ -1,0 +1,46 @@
+{
+  "Comment": "Workflow demonstrating various wait state configurations",
+  "StartAt": "StartProcess",
+  "States": {
+    "StartProcess": {
+      "Type": "Pass",
+      "Result": {
+        "processId": "proc-123",
+        "waitSeconds": 5,
+        "scheduledTime": "2025-12-31T23:59:59Z"
+      },
+      "Next": "WaitFixedSeconds"
+    },
+    "WaitFixedSeconds": {
+      "Type": "Wait",
+      "Seconds": 2,
+      "Next": "WaitDynamicSeconds"
+    },
+    "WaitDynamicSeconds": {
+      "Type": "Wait",
+      "SecondsPath": "$.waitSeconds",
+      "Next": "CheckIfShouldWaitMore"
+    },
+    "CheckIfShouldWaitMore": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.waitMore",
+          "BooleanEquals": true,
+          "Next": "WaitUntilTimestamp"
+        }
+      ],
+      "Default": "CompleteProcess"
+    },
+    "WaitUntilTimestamp": {
+      "Type": "Wait",
+      "TimestampPath": "$.scheduledTime",
+      "Next": "CompleteProcess"
+    },
+    "CompleteProcess": {
+      "Type": "Pass",
+      "Result": {"completed": true},
+      "End": true
+    }
+  }
+}

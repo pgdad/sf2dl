@@ -1,0 +1,48 @@
+{
+  "Comment": "Workflow demonstrating various ResultPath configurations",
+  "StartAt": "OriginalInput",
+  "States": {
+    "OriginalInput": {
+      "Type": "Pass",
+      "Result": {
+        "existingField": "original",
+        "nested": {
+          "value": 42
+        }
+      },
+      "Next": "ResultPathToRoot"
+    },
+    "ResultPathToRoot": {
+      "Type": "Pass",
+      "Result": {"newData": "replaces everything"},
+      "ResultPath": "$",
+      "Next": "ResultPathToNewField"
+    },
+    "ResultPathToNewField": {
+      "Type": "Pass",
+      "Result": {"added": true},
+      "ResultPath": "$.newField",
+      "Next": "ResultPathToNestedField"
+    },
+    "ResultPathToNestedField": {
+      "Type": "Pass",
+      "Result": {"deepValue": "deep"},
+      "ResultPath": "$.deep.nested.path",
+      "Next": "ResultPathNull"
+    },
+    "ResultPathNull": {
+      "Type": "Pass",
+      "Result": {"ignored": "this result is discarded"},
+      "ResultPath": null,
+      "Next": "CombineWithInputPath"
+    },
+    "CombineWithInputPath": {
+      "Type": "Pass",
+      "InputPath": "$.newField",
+      "Result": {"combined": true},
+      "ResultPath": "$.combinedResult",
+      "OutputPath": "$",
+      "End": true
+    }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "Comment": "Workflow demonstrating Succeed and Fail terminal states",
+  "StartAt": "ValidateInput",
+  "States": {
+    "ValidateInput": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.valid",
+          "BooleanEquals": true,
+          "Next": "CheckPermissions"
+        },
+        {
+          "Variable": "$.valid",
+          "BooleanEquals": false,
+          "Next": "InvalidInput"
+        }
+      ],
+      "Default": "MissingValidation"
+    },
+    "CheckPermissions": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.authorized",
+          "BooleanEquals": true,
+          "Next": "ProcessRequest"
+        }
+      ],
+      "Default": "Unauthorized"
+    },
+    "ProcessRequest": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.action",
+          "StringEquals": "create",
+          "Next": "CreateSuccess"
+        },
+        {
+          "Variable": "$.action",
+          "StringEquals": "delete",
+          "Next": "DeleteSuccess"
+        }
+      ],
+      "Default": "UnsupportedAction"
+    },
+    "CreateSuccess": {
+      "Type": "Succeed"
+    },
+    "DeleteSuccess": {
+      "Type": "Succeed"
+    },
+    "InvalidInput": {
+      "Type": "Fail",
+      "Error": "InvalidInputError",
+      "Cause": "The input provided is not valid"
+    },
+    "MissingValidation": {
+      "Type": "Fail",
+      "Error": "MissingValidationError",
+      "Cause": "The 'valid' field is required"
+    },
+    "Unauthorized": {
+      "Type": "Fail",
+      "Error": "UnauthorizedError",
+      "Cause": "User is not authorized to perform this action"
+    },
+    "UnsupportedAction": {
+      "Type": "Fail",
+      "Error": "UnsupportedActionError",
+      "Cause": "The requested action is not supported"
+    }
+  }
+}

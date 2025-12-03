@@ -1,0 +1,145 @@
+{
+  "Comment": "A workflow demonstrating various choice conditions",
+  "StartAt": "CheckValue",
+  "States": {
+    "CheckValue": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.type",
+          "StringEquals": "premium",
+          "Next": "PremiumPath"
+        },
+        {
+          "Variable": "$.type",
+          "StringEquals": "standard",
+          "Next": "StandardPath"
+        },
+        {
+          "And": [
+            {
+              "Variable": "$.age",
+              "NumericGreaterThanEquals": 18
+            },
+            {
+              "Variable": "$.hasConsent",
+              "BooleanEquals": true
+            }
+          ],
+          "Next": "AdultWithConsent"
+        },
+        {
+          "Or": [
+            {
+              "Variable": "$.priority",
+              "StringEquals": "urgent"
+            },
+            {
+              "Variable": "$.priority",
+              "StringEquals": "critical"
+            }
+          ],
+          "Next": "HighPriority"
+        },
+        {
+          "Not": {
+            "Variable": "$.status",
+            "StringEquals": "blocked"
+          },
+          "Next": "NotBlocked"
+        },
+        {
+          "Variable": "$.score",
+          "NumericGreaterThan": 90,
+          "Next": "HighScore"
+        },
+        {
+          "Variable": "$.score",
+          "NumericLessThanEquals": 50,
+          "Next": "LowScore"
+        },
+        {
+          "Variable": "$.timestamp",
+          "TimestampGreaterThan": "2024-01-01T00:00:00Z",
+          "Next": "Recent"
+        },
+        {
+          "Variable": "$.pattern",
+          "StringMatches": "prefix-*-suffix",
+          "Next": "PatternMatch"
+        },
+        {
+          "Variable": "$.data",
+          "IsPresent": true,
+          "Next": "HasData"
+        },
+        {
+          "Variable": "$.optional",
+          "IsNull": true,
+          "Next": "NullValue"
+        }
+      ],
+      "Default": "DefaultPath"
+    },
+    "PremiumPath": {
+      "Type": "Pass",
+      "Result": {"tier": "premium"},
+      "End": true
+    },
+    "StandardPath": {
+      "Type": "Pass",
+      "Result": {"tier": "standard"},
+      "End": true
+    },
+    "AdultWithConsent": {
+      "Type": "Pass",
+      "Result": {"verified": true},
+      "End": true
+    },
+    "HighPriority": {
+      "Type": "Pass",
+      "Result": {"expedited": true},
+      "End": true
+    },
+    "NotBlocked": {
+      "Type": "Pass",
+      "Result": {"allowed": true},
+      "End": true
+    },
+    "HighScore": {
+      "Type": "Pass",
+      "Result": {"grade": "A"},
+      "End": true
+    },
+    "LowScore": {
+      "Type": "Pass",
+      "Result": {"grade": "F"},
+      "End": true
+    },
+    "Recent": {
+      "Type": "Pass",
+      "Result": {"isRecent": true},
+      "End": true
+    },
+    "PatternMatch": {
+      "Type": "Pass",
+      "Result": {"matched": true},
+      "End": true
+    },
+    "HasData": {
+      "Type": "Pass",
+      "Result": {"hasData": true},
+      "End": true
+    },
+    "NullValue": {
+      "Type": "Pass",
+      "Result": {"isNull": true},
+      "End": true
+    },
+    "DefaultPath": {
+      "Type": "Pass",
+      "Result": {"tier": "default"},
+      "End": true
+    }
+  }
+}

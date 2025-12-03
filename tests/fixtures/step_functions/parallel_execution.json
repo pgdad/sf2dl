@@ -1,0 +1,65 @@
+{
+  "Comment": "Parallel execution with multiple branches",
+  "StartAt": "ParallelProcess",
+  "States": {
+    "ParallelProcess": {
+      "Type": "Parallel",
+      "Branches": [
+        {
+          "StartAt": "Branch1Step1",
+          "States": {
+            "Branch1Step1": {
+              "Type": "Pass",
+              "Result": {"branch": 1, "step": 1},
+              "Next": "Branch1Step2"
+            },
+            "Branch1Step2": {
+              "Type": "Pass",
+              "Result": {"branch": 1, "step": 2},
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "Branch2Step1",
+          "States": {
+            "Branch2Step1": {
+              "Type": "Pass",
+              "Result": {"branch": 2, "step": 1},
+              "Next": "Branch2Step2"
+            },
+            "Branch2Step2": {
+              "Type": "Pass",
+              "Result": {"branch": 2, "step": 2},
+              "Next": "Branch2Step3"
+            },
+            "Branch2Step3": {
+              "Type": "Pass",
+              "Result": {"branch": 2, "step": 3},
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "Branch3Only",
+          "States": {
+            "Branch3Only": {
+              "Type": "Pass",
+              "Result": {"branch": 3, "single": true},
+              "End": true
+            }
+          }
+        }
+      ],
+      "Next": "AggregateResults"
+    },
+    "AggregateResults": {
+      "Type": "Pass",
+      "Parameters": {
+        "allBranches.$": "$",
+        "processedAt.$": "$$.State.EnteredTime"
+      },
+      "End": true
+    }
+  }
+}

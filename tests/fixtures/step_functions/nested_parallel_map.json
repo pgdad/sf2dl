@@ -1,0 +1,86 @@
+{
+  "Comment": "Complex workflow with nested Parallel and Map states",
+  "StartAt": "Initialize",
+  "States": {
+    "Initialize": {
+      "Type": "Pass",
+      "Result": {
+        "regions": ["us-east-1", "us-west-2", "eu-west-1"],
+        "services": ["api", "web", "worker"]
+      },
+      "Next": "ProcessRegions"
+    },
+    "ProcessRegions": {
+      "Type": "Map",
+      "ItemsPath": "$.regions",
+      "ItemSelector": {
+        "region.$": "$$.Map.Item.Value",
+        "services.$": "$.services"
+      },
+      "ItemProcessor": {
+        "StartAt": "ProcessServicesInParallel",
+        "States": {
+          "ProcessServicesInParallel": {
+            "Type": "Parallel",
+            "Branches": [
+              {
+                "StartAt": "DeployApi",
+                "States": {
+                  "DeployApi": {
+                    "Type": "Pass",
+                    "Parameters": {
+                      "service": "api",
+                      "region.$": "$.region",
+                      "status": "deployed"
+                    },
+                    "End": true
+                  }
+                }
+              },
+              {
+                "StartAt": "DeployWeb",
+                "States": {
+                  "DeployWeb": {
+                    "Type": "Pass",
+                    "Parameters": {
+                      "service": "web",
+                      "region.$": "$.region",
+                      "status": "deployed"
+                    },
+                    "End": true
+                  }
+                }
+              },
+              {
+                "StartAt": "DeployWorker",
+                "States": {
+                  "DeployWorker": {
+                    "Type": "Pass",
+                    "Parameters": {
+                      "service": "worker",
+                      "region.$": "$.region",
+                      "status": "deployed"
+                    },
+                    "End": true
+                  }
+                }
+              }
+            ],
+            "End": true
+          }
+        }
+      },
+      "ResultPath": "$.deployments",
+      "Next": "Finalize"
+    },
+    "Finalize": {
+      "Type": "Pass",
+      "Parameters": {
+        "status": "complete",
+        "totalDeployments.$": "States.ArrayLength($.deployments)",
+        "deployments.$": "$.deployments"
+      },
+      "End": true
+    }
+  }
+}
