@@ -1,0 +1,3 @@
+# SF2DL Durable Lambda Dependencies
+boto3>=1.34.0
+jsonpath-ng>=1.6.0

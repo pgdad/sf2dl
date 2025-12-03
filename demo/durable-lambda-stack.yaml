@@ -1,0 +1,122 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'SF2DL Demo - Durable Lambda Infrastructure'
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: sf2dl-demo
+    Description: Project name for resource naming
+
+Resources:
+  # S3 Bucket for state storage
+  StateBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    Properties:
+      BucketName: !Sub '${ProjectName}-state-${AWS::AccountId}-${AWS::Region}'
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireOldExecutions
+            Status: Enabled
+            Prefix: executions/
+            ExpirationInDays: 7
+          - Id: ExpireCallbacks
+            Status: Enabled
+            Prefix: callbacks/
+            ExpirationInDays: 1
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+  # IAM Role for Lambda
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-lambda-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: SF2DLStateAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:ListBucket
+                Resource:
+                  - !GetAtt StateBucket.Arn
+                  - !Sub '${StateBucket.Arn}/*'
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: '*'
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+  # Lambda Function (placeholder - will be updated with actual code)
+  DurableLambdaFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${ProjectName}-durable-lambda'
+      Runtime: python3.12
+      Handler: handler.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      MemorySize: 256
+      Timeout: 900
+      Environment:
+        Variables:
+          SF2DL_STATE_BUCKET: !Ref StateBucket
+          SF2DL_REGION: !Ref AWS::Region
+      Code:
+        ZipFile: |
+          def handler(event, context):
+              return {"status": "placeholder - deploy actual code"}
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+Outputs:
+  StateBucketName:
+    Description: Name of the S3 bucket for state storage
+    Value: !Ref StateBucket
+    Export:
+      Name: !Sub '${ProjectName}-state-bucket'
+
+  StateBucketArn:
+    Description: ARN of the S3 bucket
+    Value: !GetAtt StateBucket.Arn
+    Export:
+      Name: !Sub '${ProjectName}-state-bucket-arn'
+
+  LambdaRoleArn:
+    Description: ARN of the Lambda execution role
+    Value: !GetAtt LambdaExecutionRole.Arn
+    Export:
+      Name: !Sub '${ProjectName}-lambda-role-arn'
+
+  LambdaFunctionArn:
+    Description: ARN of the Durable Lambda function
+    Value: !GetAtt DurableLambdaFunction.Arn
+    Export:
+      Name: !Sub '${ProjectName}-lambda-arn'
+
+  LambdaFunctionName:
+    Description: Name of the Durable Lambda function
+    Value: !Ref DurableLambdaFunction
+    Export:
+      Name: !Sub '${ProjectName}-lambda-name'

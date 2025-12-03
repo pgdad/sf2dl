@@ -1,0 +1,78 @@
+{
+  "start_at": "ValidateOrder",
+  "comment": "A simple order processing workflow for SF2DL demo",
+  "timeout_seconds": null,
+  "states": {
+    "ValidateOrder": {
+      "type": "pass",
+      "parameters": {
+        "orderId.$": "$.orderId",
+        "amount.$": "$.amount",
+        "validated": true,
+        "validatedAt.$": "$$.State.EnteredTime"
+      },
+      "next": "CheckAmount"
+    },
+    "CheckAmount": {
+      "type": "choice",
+      "choices": [
+        {
+          "variable": "$.amount",
+          "numeric_greater_than": 1000,
+          "next": "HighValueOrder"
+        },
+        {
+          "variable": "$.amount",
+          "numeric_greater_than": 100,
+          "next": "StandardOrder"
+        }
+      ],
+      "default": "SmallOrder"
+    },
+    "HighValueOrder": {
+      "type": "pass",
+      "parameters": {
+        "orderId.$": "$.orderId",
+        "amount.$": "$.amount",
+        "tier": "high-value",
+        "discount": 0.15,
+        "priority": "expedited"
+      },
+      "next": "CalculateFinal"
+    },
+    "StandardOrder": {
+      "type": "pass",
+      "parameters": {
+        "orderId.$": "$.orderId",
+        "amount.$": "$.amount",
+        "tier": "standard",
+        "discount": 0.05,
+        "priority": "normal"
+      },
+      "next": "CalculateFinal"
+    },
+    "SmallOrder": {
+      "type": "pass",
+      "parameters": {
+        "orderId.$": "$.orderId",
+        "amount.$": "$.amount",
+        "tier": "small",
+        "discount": 0,
+        "priority": "normal"
+      },
+      "next": "CalculateFinal"
+    },
+    "CalculateFinal": {
+      "type": "pass",
+      "parameters": {
+        "orderId.$": "$.orderId",
+        "originalAmount.$": "$.amount",
+        "tier.$": "$.tier",
+        "discount.$": "$.discount",
+        "priority.$": "$.priority",
+        "status": "processed"
+      },
+      "end": true
+    }
+  }
+}

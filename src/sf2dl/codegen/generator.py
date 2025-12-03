@@ -42,7 +42,7 @@ class CodeGenerator:
         # Write handler.py
         handler_template = self.env.get_template("handler.py.j2")
         handler_code = handler_template.render(
-            state_machine_config=json.dumps(config, indent=4),
+            state_machine_config=self._dict_to_python_literal(config, indent=4),
         )
         (output_dir / "handler.py").write_text(handler_code)
 
@@ -252,6 +252,47 @@ class CodeGenerator:
 
         s1 = re.sub("(.)([A-Z][a-z]+)", r"\1_\2", name)
         return re.sub("([a-z0-9])([A-Z])", r"\1_\2", s1).lower()
+
+    def _dict_to_python_literal(self, obj: Any, indent: int = 4, level: int = 0) -> str:
+        """Convert a dict to Python literal string with proper indentation.
+
+        Args:
+            obj: Object to convert
+            indent: Number of spaces per indentation level
+            level: Current indentation level
+
+        Returns:
+            Python literal string representation
+        """
+        prefix = " " * (indent * level)
+        inner_prefix = " " * (indent * (level + 1))
+
+        if obj is None:
+            return "None"
+        elif isinstance(obj, bool):
+            return "True" if obj else "False"
+        elif isinstance(obj, str):
+            return repr(obj)
+        elif isinstance(obj, (int, float)):
+            return repr(obj)
+        elif isinstance(obj, list):
+            if not obj:
+                return "[]"
+            items = [
+                f"{inner_prefix}{self._dict_to_python_literal(item, indent, level + 1)}"
+                for item in obj
+            ]
+            return "[\n" + ",\n".join(items) + f"\n{prefix}]"
+        elif isinstance(obj, dict):
+            if not obj:
+                return "{}"
+            items = [
+                f'{inner_prefix}{repr(k)}: {self._dict_to_python_literal(v, indent, level + 1)}'
+                for k, v in obj.items()
+            ]
+            return "{\n" + ",\n".join(items) + f"\n{prefix}}}"
+        else:
+            return repr(obj)
 
     def _generate_requirements(self) -> str:
         """Generate requirements.txt content."""

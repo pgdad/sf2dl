@@ -1,0 +1,148 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'SF2DL Demo - Step Functions State Machine'
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: sf2dl-demo
+    Description: Project name for resource naming
+
+Resources:
+  # IAM Role for Step Functions
+  StepFunctionsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-sfn-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: states.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: StepFunctionsBasicPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogDelivery
+                  - logs:GetLogDelivery
+                  - logs:UpdateLogDelivery
+                  - logs:DeleteLogDelivery
+                  - logs:ListLogDeliveries
+                  - logs:PutResourcePolicy
+                  - logs:DescribeResourcePolicies
+                  - logs:DescribeLogGroups
+                Resource: '*'
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+  # Step Functions State Machine
+  OrderProcessingStateMachine:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineName: !Sub '${ProjectName}-order-processing'
+      RoleArn: !GetAtt StepFunctionsRole.Arn
+      DefinitionString: |
+        {
+          "Comment": "A simple order processing workflow for SF2DL demo",
+          "StartAt": "ValidateOrder",
+          "States": {
+            "ValidateOrder": {
+              "Type": "Pass",
+              "Parameters": {
+                "orderId.$": "$.orderId",
+                "amount.$": "$.amount",
+                "validated": true,
+                "validatedAt.$": "$$.State.EnteredTime"
+              },
+              "Next": "CheckAmount"
+            },
+            "CheckAmount": {
+              "Type": "Choice",
+              "Choices": [
+                {
+                  "Variable": "$.amount",
+                  "NumericGreaterThan": 1000,
+                  "Next": "HighValueOrder"
+                },
+                {
+                  "Variable": "$.amount",
+                  "NumericGreaterThan": 100,
+                  "Next": "StandardOrder"
+                }
+              ],
+              "Default": "SmallOrder"
+            },
+            "HighValueOrder": {
+              "Type": "Pass",
+              "Parameters": {
+                "orderId.$": "$.orderId",
+                "amount.$": "$.amount",
+                "tier": "high-value",
+                "discount": 0.15,
+                "priority": "expedited"
+              },
+              "Next": "CalculateFinal"
+            },
+            "StandardOrder": {
+              "Type": "Pass",
+              "Parameters": {
+                "orderId.$": "$.orderId",
+                "amount.$": "$.amount",
+                "tier": "standard",
+                "discount": 0.05,
+                "priority": "normal"
+              },
+              "Next": "CalculateFinal"
+            },
+            "SmallOrder": {
+              "Type": "Pass",
+              "Parameters": {
+                "orderId.$": "$.orderId",
+                "amount.$": "$.amount",
+                "tier": "small",
+                "discount": 0,
+                "priority": "normal"
+              },
+              "Next": "CalculateFinal"
+            },
+            "CalculateFinal": {
+              "Type": "Pass",
+              "Parameters": {
+                "orderId.$": "$.orderId",
+                "originalAmount.$": "$.amount",
+                "tier.$": "$.tier",
+                "discount.$": "$.discount",
+                "priority.$": "$.priority",
+                "status": "processed"
+              },
+              "End": true
+            }
+          }
+        }
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectName
+
+Outputs:
+  StateMachineArn:
+    Description: ARN of the Step Functions State Machine
+    Value: !Ref OrderProcessingStateMachine
+    Export:
+      Name: !Sub '${ProjectName}-sfn-arn'
+
+  StateMachineName:
+    Description: Name of the Step Functions State Machine
+    Value: !GetAtt OrderProcessingStateMachine.Name
+    Export:
+      Name: !Sub '${ProjectName}-sfn-name'
+
+  StepFunctionsRoleArn:
+    Description: ARN of the Step Functions IAM Role
+    Value: !GetAtt StepFunctionsRole.Arn
+    Export:
+      Name: !Sub '${ProjectName}-sfn-role-arn'
