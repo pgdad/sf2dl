@@ -432,6 +432,127 @@ class S3StateStore:
 
         return executions
 
+    # SDK-style methods for checkpoint-based durable execution
+
+    def _checkpoints_key(self, execution_id: str) -> str:
+        """Get S3 key for checkpoints."""
+        return f"{self.prefix}/{execution_id}/checkpoints.json"
+
+    def _execution_state_key(self, execution_id: str) -> str:
+        """Get S3 key for SDK-style execution state."""
+        return f"{self.prefix}/{execution_id}/sdk_state.json"
+
+    def save_checkpoints(self, execution_id: str, checkpoints: list[dict]) -> None:
+        """Save checkpoints for an execution.
+
+        Args:
+            execution_id: Execution ID
+            checkpoints: List of checkpoint dictionaries
+        """
+        key = self._checkpoints_key(execution_id)
+        body = json.dumps({"checkpoints": checkpoints, "updated_at": datetime.now(timezone.utc).isoformat()})
+
+        self._s3_client.put_object(
+            Bucket=self.bucket_name,
+            Key=key,
+            Body=body,
+            ContentType="application/json",
+        )
+
+    def load_checkpoints(self, execution_id: str) -> list[dict]:
+        """Load checkpoints for an execution.
+
+        Args:
+            execution_id: Execution ID
+
+        Returns:
+            List of checkpoint dictionaries
+        """
+        key = self._checkpoints_key(execution_id)
+
+        try:
+            response = self._s3_client.get_object(
+                Bucket=self.bucket_name,
+                Key=key,
+            )
+            data = json.loads(response["Body"].read().decode("utf-8"))
+            return data.get("checkpoints", [])
+        except ClientError as e:
+            if e.response["Error"]["Code"] == "NoSuchKey":
+                return []
+            raise
+
+    def save_execution_state(
+        self,
+        execution_id: str,
+        status: str,
+        input_data: Any = None,
+        output_data: Any = None,
+        error: dict | None = None,
+        wait_until: str | None = None,
+    ) -> None:
+        """Save SDK-style execution state.
+
+        Args:
+            execution_id: Execution ID
+            status: Current status (RUNNING, SUCCEEDED, FAILED, WAITING)
+            input_data: Input data
+            output_data: Output data (if completed)
+            error: Error information (if failed)
+            wait_until: Wait expiration time (if waiting)
+        """
+        key = self._execution_state_key(execution_id)
+
+        data = {
+            "execution_id": execution_id,
+            "status": status,
+            "input_data": input_data,
+            "output_data": output_data,
+            "error": error,
+            "wait_until": wait_until,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+        # Try to preserve created_at from existing state
+        try:
+            existing = self._s3_client.get_object(Bucket=self.bucket_name, Key=key)
+            existing_data = json.loads(existing["Body"].read().decode("utf-8"))
+            data["created_at"] = existing_data.get("created_at", data["created_at"])
+        except ClientError:
+            pass
+
+        body = json.dumps(data, default=str)
+
+        self._s3_client.put_object(
+            Bucket=self.bucket_name,
+            Key=key,
+            Body=body,
+            ContentType="application/json",
+        )
+
+    def get_execution_state(self, execution_id: str) -> dict | None:
+        """Get SDK-style execution state.
+
+        Args:
+            execution_id: Execution ID
+
+        Returns:
+            Execution state dictionary or None
+        """
+        key = self._execution_state_key(execution_id)
+
+        try:
+            response = self._s3_client.get_object(
+                Bucket=self.bucket_name,
+                Key=key,
+            )
+            return json.loads(response["Body"].read().decode("utf-8"))
+        except ClientError as e:
+            if e.response["Error"]["Code"] == "NoSuchKey":
+                return None
+            raise
+
 
 class ConcurrentModificationError(Exception):
     """Raised when optimistic locking fails due to concurrent modification."""

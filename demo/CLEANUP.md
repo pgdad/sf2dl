@@ -8,6 +8,21 @@ This document lists all AWS resources created for the SF2DL demo and provides cl
 - **Region**: us-east-2
 - **Profile**: adfs
 
+## Demo Features
+
+This demo showcases:
+- **Durable execution with AWS SDK-style decorators** (`@durable_execution`, `@durable_step`)
+- **Checkpointed steps** that persist state for replay
+- **Wait states** that pause execution without consuming compute
+- **Order processing workflow** with tier-based routing
+
+### Flow:
+1. Validate order (checkpointed step)
+2. Classify order by amount tier (checkpointed step)
+3. Wait for approval (10s for high-value) or processing (5s for standard/small)
+4. Approve high-value orders (checkpointed step)
+5. Calculate final order (checkpointed step)
+
 ## CloudFormation Stacks
 
 The following CloudFormation stacks were created and should be deleted in order:
@@ -87,11 +102,9 @@ echo "All SF2DL demo resources deleted successfully"
 The following test executions were created (these will be automatically cleaned up with the stacks):
 
 - Step Functions Executions:
-  - `54b8a813-3137-4eae-9e0e-2272d3673c1f` (high-value order, amount=1500)
-  - `438d6e30-87d3-49d7-a204-c9bbab8c09d1` (standard order, amount=500)
-  - `415625c1-19cd-44f3-88f1-57d69c49ac9e` (small order, amount=50)
+  - `1a406738-76f3-466b-8e8a-a931348a6100` (high-value order, amount=1500, 10s wait)
+  - `2aab5201-52bf-4f77-8890-b5681a0edd4c` (standard order, amount=500, 5s wait)
 
 - Durable Lambda Executions (stored in S3):
-  - `exec-4f1479c70a73` (high-value order)
-  - `exec-0557c23ef61d` (standard order)
-  - `exec-40a4a6c855d0` (small order)
+  - `exec-fdfe05cb0d7b` (high-value order with wait and approval)
+  - `exec-bedc22b22d8b` (standard order with wait)

@@ -1,5 +1,5 @@
 {
-  "Comment": "A simple order processing workflow for SF2DL demo",
+  "Comment": "Order processing workflow with durable wait states for SF2DL demo",
   "StartAt": "ValidateOrder",
   "States": {
     "ValidateOrder": {
@@ -37,7 +37,7 @@
         "discount": 0.15,
         "priority": "expedited"
       },
-      "Next": "CalculateFinal"
+      "Next": "WaitForApproval"
     },
     "StandardOrder": {
       "Type": "Pass",
@@ -48,7 +48,7 @@
         "discount": 0.05,
         "priority": "normal"
       },
-      "Next": "CalculateFinal"
+      "Next": "WaitForProcessing"
     },
     "SmallOrder": {
       "Type": "Pass",
@@ -59,6 +59,31 @@
         "discount": 0,
         "priority": "normal"
       },
+      "Next": "WaitForProcessing"
+    },
+    "WaitForApproval": {
+      "Type": "Wait",
+      "Seconds": 10,
+      "Comment": "Wait for manager approval on high-value orders",
+      "Next": "ApproveOrder"
+    },
+    "ApproveOrder": {
+      "Type": "Pass",
+      "Parameters": {
+        "orderId.$": "$.orderId",
+        "amount.$": "$.amount",
+        "tier.$": "$.tier",
+        "discount.$": "$.discount",
+        "priority.$": "$.priority",
+        "approved": true,
+        "approvedAt.$": "$$.State.EnteredTime"
+      },
+      "Next": "CalculateFinal"
+    },
+    "WaitForProcessing": {
+      "Type": "Wait",
+      "Seconds": 5,
+      "Comment": "Wait for payment processing",
       "Next": "CalculateFinal"
     },
     "CalculateFinal": {
