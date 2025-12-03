@@ -1,0 +1,50 @@
+{
+  "Comment": "A simple sequential workflow",
+  "StartAt": "GetUser",
+  "States": {
+    "GetUser": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:us-east-2:123456789012:function:get-user",
+      "Next": "ProcessUser"
+    },
+    "ProcessUser": {
+      "Type": "Pass",
+      "Parameters": {
+        "userId.$": "$.id",
+        "processedAt.$": "$$.State.EnteredTime"
+      },
+      "Next": "CheckStatus"
+    },
+    "CheckStatus": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.status",
+          "StringEquals": "active",
+          "Next": "ActiveUser"
+        },
+        {
+          "Variable": "$.status",
+          "StringEquals": "inactive",
+          "Next": "InactiveUser"
+        }
+      ],
+      "Default": "UnknownStatus"
+    },
+    "ActiveUser": {
+      "Type": "Pass",
+      "Result": {"userType": "active"},
+      "End": true
+    },
+    "InactiveUser": {
+      "Type": "Pass",
+      "Result": {"userType": "inactive"},
+      "End": true
+    },
+    "UnknownStatus": {
+      "Type": "Fail",
+      "Error": "UnknownUserStatus",
+      "Cause": "User status is not recognized"
+    }
+  }
+}

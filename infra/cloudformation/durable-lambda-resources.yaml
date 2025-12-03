@@ -1,0 +1,184 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'SF2DL Infrastructure - S3 bucket, SQS queue, and IAM roles for Durable Lambda execution'
+
+Parameters:
+  StateBucketName:
+    Type: String
+    Description: Name of the S3 bucket for execution state storage
+    AllowedPattern: ^[a-z0-9][a-z0-9.-]*[a-z0-9]$
+    ConstraintDescription: Bucket name must be lowercase and contain only letters, numbers, hyphens, and periods
+
+  RetentionDays:
+    Type: Number
+    Default: 90
+    Description: Number of days to retain completed execution data
+    MinValue: 1
+    MaxValue: 3650
+
+Resources:
+  # S3 Bucket for execution state storage
+  StateBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref StateBucketName
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: TransitionToIntelligentTiering
+            Status: Enabled
+            Prefix: executions/
+            Transitions:
+              - StorageClass: INTELLIGENT_TIERING
+                TransitionInDays: 30
+          - Id: ExpireOldExecutions
+            Status: Enabled
+            Prefix: executions/
+            ExpirationInDays: !Ref RetentionDays
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+          - Id: ExpireCallbacks
+            Status: Enabled
+            Prefix: callbacks/
+            ExpirationInDays: 7
+      Tags:
+        - Key: Application
+          Value: SF2DL
+        - Key: Purpose
+          Value: ExecutionStateStorage
+
+  # SQS Queue for callbacks
+  CallbackQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${StateBucketName}-callbacks'
+      VisibilityTimeout: 900  # Match Lambda timeout
+      MessageRetentionPeriod: 1209600  # 14 days
+      ReceiveMessageWaitTimeSeconds: 20  # Long polling
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt CallbackDLQ.Arn
+        maxReceiveCount: 3
+      Tags:
+        - Key: Application
+          Value: SF2DL
+        - Key: Purpose
+          Value: TaskCallbacks
+
+  # Dead letter queue for failed callbacks
+  CallbackDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub '${StateBucketName}-callbacks-dlq'
+      MessageRetentionPeriod: 1209600  # 14 days
+      Tags:
+        - Key: Application
+          Value: SF2DL
+        - Key: Purpose
+          Value: FailedCallbacks
+
+  # IAM Role for Lambda execution
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${StateBucketName}-lambda-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: SF2DLStateAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              # S3 state bucket access
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:ListBucket
+                Resource:
+                  - !GetAtt StateBucket.Arn
+                  - !Sub '${StateBucket.Arn}/*'
+              # SQS queue access
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueAttributes
+                Resource:
+                  - !GetAtt CallbackQueue.Arn
+              # Allow invoking other Lambda functions (for Task states)
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: '*'
+              # Allow EventBridge for Wait states
+              - Effect: Allow
+                Action:
+                  - events:PutRule
+                  - events:PutTargets
+                  - events:DeleteRule
+                  - events:RemoveTargets
+                Resource: !Sub 'arn:aws:events:${AWS::Region}:${AWS::AccountId}:rule/sf2dl-*'
+      Tags:
+        - Key: Application
+          Value: SF2DL
+
+  # Event source mapping for SQS -> Lambda
+  # Note: This is created when deploying the Lambda function
+  # Included here as a template for reference
+
+Outputs:
+  StateBucketName:
+    Description: Name of the S3 bucket for state storage
+    Value: !Ref StateBucket
+    Export:
+      Name: !Sub '${AWS::StackName}-StateBucketName'
+
+  StateBucketArn:
+    Description: ARN of the S3 bucket for state storage
+    Value: !GetAtt StateBucket.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-StateBucketArn'
+
+  CallbackQueueUrl:
+    Description: URL of the SQS callback queue
+    Value: !Ref CallbackQueue
+    Export:
+      Name: !Sub '${AWS::StackName}-CallbackQueueUrl'
+
+  CallbackQueueArn:
+    Description: ARN of the SQS callback queue
+    Value: !GetAtt CallbackQueue.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-CallbackQueueArn'
+
+  LambdaRoleArn:
+    Description: ARN of the Lambda execution role
+    Value: !GetAtt LambdaExecutionRole.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-LambdaRoleArn'
+
+  LambdaRoleName:
+    Description: Name of the Lambda execution role
+    Value: !Ref LambdaExecutionRole
+    Export:
+      Name: !Sub '${AWS::StackName}-LambdaRoleName'
