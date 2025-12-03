@@ -354,7 +354,33 @@ class TestCodeGenerator:
 
             handler_code = (output_dir / "handler.py").read_text()
 
-            # Check for expected imports and structure
+            # Check for expected imports and structure (SDK-style)
+            assert "from durable_runtime import" in handler_code
+            assert "durable_execution" in handler_code
+            assert "durable_step" in handler_code
+            assert "DurableContext" in handler_code
+            assert "def handler(event" in handler_code
+            assert "@durable_execution" in handler_code
+
+    def test_legacy_handler_template_content(self):
+        """Test that legacy handler has expected structure."""
+        definition = {
+            "StartAt": "Start",
+            "States": {
+                "Start": {"Type": "Pass", "End": True}
+            }
+        }
+
+        sm = parse_asl(definition)
+        generator = CodeGenerator(use_sdk_style=False)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_dir = Path(temp_dir)
+            generator.generate(sm, output_dir)
+
+            handler_code = (output_dir / "handler.py").read_text()
+
+            # Check for expected imports and structure (legacy style)
             assert "from durable_runtime" in handler_code
             assert "DurableExecutor" in handler_code
             assert "S3StateStore" in handler_code

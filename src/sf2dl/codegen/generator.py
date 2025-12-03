@@ -6,6 +6,7 @@ Generates Python Lambda handler code from parsed ASL definitions.
 from __future__ import annotations
 
 import json
+import re
 import os
 from pathlib import Path
 from typing import Any
@@ -15,17 +16,47 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from sf2dl.parser.asl_parser import StateMachine, State, StateType
 
 
+def _python_value_filter(value: Any) -> str:
+    """Jinja2 filter to convert value to Python literal."""
+    if value is None:
+        return "None"
+    elif isinstance(value, bool):
+        return "True" if value else "False"
+    elif isinstance(value, str):
+        return repr(value)
+    elif isinstance(value, (int, float)):
+        return repr(value)
+    elif isinstance(value, dict):
+        items = [f"{repr(k)}: {_python_value_filter(v)}" for k, v in value.items()]
+        return "{" + ", ".join(items) + "}"
+    elif isinstance(value, list):
+        items = [_python_value_filter(v) for v in value]
+        return "[" + ", ".join(items) + "]"
+    else:
+        return repr(value)
+
+
 class CodeGenerator:
     """Generates Python code from state machine definitions."""
 
-    def __init__(self):
-        """Initialize the code generator with Jinja2 templates."""
+    def __init__(self, use_sdk_style: bool = True):
+        """Initialize the code generator with Jinja2 templates.
+
+        Args:
+            use_sdk_style: If True, generate SDK-style handler with decorators.
+                          If False, generate legacy executor-based handler.
+        """
+        self.use_sdk_style = use_sdk_style
         self.env = Environment(
             loader=PackageLoader("sf2dl.codegen", "templates"),
             autoescape=select_autoescape(),
             trim_blocks=True,
             lstrip_blocks=True,
         )
+        # Add custom filter for Python values
+        self.env.filters['python_value'] = _python_value_filter
+        # Add repr as a global function
+        self.env.globals['repr'] = repr
 
     def generate(self, state_machine: StateMachine, output_dir: Path) -> None:
         """Generate Lambda handler code for a state machine.
@@ -36,17 +67,13 @@ class CodeGenerator:
         """
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        # Generate state machine config
-        config = self._generate_config(state_machine)
-
-        # Write handler.py
-        handler_template = self.env.get_template("handler.py.j2")
-        handler_code = handler_template.render(
-            state_machine_config=self._dict_to_python_literal(config, indent=4),
-        )
-        (output_dir / "handler.py").write_text(handler_code)
+        if self.use_sdk_style:
+            self._generate_sdk_style(state_machine, output_dir)
+        else:
+            self._generate_legacy_style(state_machine, output_dir)
 
         # Write config.json for reference
+        config = self._generate_config(state_machine)
         (output_dir / "state_machine_config.json").write_text(
             json.dumps(config, indent=2)
         )
@@ -54,6 +81,118 @@ class CodeGenerator:
         # Write requirements.txt
         requirements = self._generate_requirements()
         (output_dir / "requirements.txt").write_text(requirements)
+
+    def _generate_sdk_style(self, state_machine: StateMachine, output_dir: Path) -> None:
+        """Generate SDK-style handler with decorators.
+
+        Args:
+            state_machine: Parsed state machine
+            output_dir: Directory to write generated code
+        """
+        # Prepare template data
+        steps = []
+        choices = []
+        all_states = []
+
+        for name, state in state_machine.states.items():
+            function_name = self._to_function_name(name)
+            state_info = {
+                "name": name,
+                "function_name": function_name,
+                "type": state.state_type.value.lower(),
+                "comment": state.comment,
+                "next": state.next_state,
+                "end": state.end,
+            }
+
+            # Add type-specific fields
+            if state.state_type == StateType.PASS:
+                state_info["parameters"] = state.parameters
+                state_info["result"] = state.result
+                steps.append(state_info)
+
+            elif state.state_type == StateType.TASK:
+                state_info["resource"] = state.resource
+                steps.append(state_info)
+
+            elif state.state_type == StateType.CHOICE:
+                choice_rules = []
+                for rule in state.choices:
+                    if rule.variable and rule.comparison_operator:
+                        choice_rules.append({
+                            "variable": rule.variable,
+                            "operator": rule.comparison_operator,
+                            "value": rule.comparison_value,
+                            "next": rule.next_state,
+                        })
+                choices.append({
+                    "name": name,
+                    "function_name": function_name,
+                    "rules": choice_rules,
+                    "default": state.default,
+                })
+
+            elif state.state_type == StateType.WAIT:
+                state_info["seconds"] = state.seconds
+                state_info["seconds_path"] = state.seconds_path
+                state_info["timestamp"] = state.timestamp
+                state_info["timestamp_path"] = state.timestamp_path
+
+            elif state.state_type == StateType.SUCCEED:
+                steps.append(state_info)
+
+            elif state.state_type == StateType.FAIL:
+                state_info["error"] = state.error
+                state_info["cause"] = state.cause
+
+            all_states.append(state_info)
+
+        # Render template
+        handler_template = self.env.get_template("handler_sdk.py.j2")
+        handler_code = handler_template.render(
+            comment=state_machine.comment,
+            start_at=state_machine.start_at,
+            steps=steps,
+            choices=choices,
+            all_states=all_states,
+        )
+        (output_dir / "handler.py").write_text(handler_code)
+
+    def _generate_legacy_style(self, state_machine: StateMachine, output_dir: Path) -> None:
+        """Generate legacy executor-based handler.
+
+        Args:
+            state_machine: Parsed state machine
+            output_dir: Directory to write generated code
+        """
+        config = self._generate_config(state_machine)
+
+        handler_template = self.env.get_template("handler.py.j2")
+        handler_code = handler_template.render(
+            state_machine_config=self._dict_to_python_literal(config, indent=4),
+        )
+        (output_dir / "handler.py").write_text(handler_code)
+
+    def _to_function_name(self, state_name: str) -> str:
+        """Convert state name to valid Python function name.
+
+        Args:
+            state_name: State name (e.g., "ValidateOrder", "Check-Amount")
+
+        Returns:
+            Valid Python function name (e.g., "validate_order", "check_amount")
+        """
+        # Replace non-alphanumeric with underscore
+        name = re.sub(r'[^a-zA-Z0-9]', '_', state_name)
+        # Convert CamelCase to snake_case
+        name = re.sub('(.)([A-Z][a-z]+)', r'\1_\2', name)
+        name = re.sub('([a-z0-9])([A-Z])', r'\1_\2', name)
+        # Lowercase and clean up multiple underscores
+        name = re.sub('_+', '_', name.lower()).strip('_')
+        # Ensure doesn't start with number
+        if name and name[0].isdigit():
+            name = 'state_' + name
+        return name or 'unnamed_state'
 
     def _generate_config(self, state_machine: StateMachine) -> dict[str, Any]:
         """Generate state machine configuration dictionary.
