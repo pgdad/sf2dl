@@ -29,7 +29,7 @@ This project converts AWS Step Functions state machine definitions (ASL - Amazon
 │  └─────────────┘     │  │    State Machine Executor   │   │   │
 │                      │  │                             │   │   │
 │  ┌─────────────┐     │  │  - State Router             │   │   │
-│  │  DynamoDB   │◀───▶│  │  - Task Executor            │   │   │
+│  │     S3      │◀───▶│  │  - Task Executor            │   │   │
 │  │  (State)    │     │  │  - Choice Evaluator         │   │   │
 │  └─────────────┘     │  │  - Parallel/Map Handler     │   │   │
 │                      │  │  - Wait Handler             │   │   │
@@ -78,7 +78,7 @@ sp2dl/
 │   └── durable_runtime/            # Runtime library (bundled with lambda)
 │       ├── __init__.py
 │       ├── executor.py             # Main execution engine
-│       ├── state_store.py          # DynamoDB state persistence
+│       ├── state_store.py          # S3 state persistence
 │       ├── callback_handler.py     # SQS callback handling
 │       ├── jsonpath.py             # JSONPath implementation
 │       ├── intrinsics.py           # Step Functions intrinsic functions
@@ -97,7 +97,7 @@ sp2dl/
 │
 ├── infra/
 │   ├── cloudformation/
-│   │   ├── durable-lambda-resources.yaml  # DynamoDB, SQS, IAM
+│   │   ├── durable-lambda-resources.yaml  # S3, SQS, IAM
 │   │   └── lambda-deployment.yaml         # Lambda function template
 │   └── scripts/
 │       ├── deploy.sh               # Deployment script
@@ -158,10 +158,10 @@ sp2dl/
 **Goal**: Build the execution engine that runs in Lambda
 
 #### Tasks:
-1. **State Store (DynamoDB)**
+1. **State Store (S3)**
    - Store execution state between invocations
    - Track current state, input/output, history
-   - Handle concurrent executions
+   - Handle concurrent executions with conditional writes (ETags)
 
 2. **State Executor**
    - Execute each state type
@@ -214,7 +214,7 @@ sp2dl/
    - `sp2dl deploy <lambda.zip> --stack-name <name>`
 
 2. **CloudFormation Templates**
-   - DynamoDB table for state storage
+   - S3 bucket for state storage
    - SQS queue for callbacks
    - IAM roles and policies
    - Lambda function
@@ -249,28 +249,46 @@ sp2dl/
 
 ### 1. State Persistence Strategy
 
-**Decision**: Use DynamoDB for execution state
+**Decision**: Use S3 for execution state
 
 **Rationale**:
 - Durable storage survives Lambda cold starts
-- Supports conditional writes for concurrency control
-- Pay-per-request pricing aligns with Lambda model
-- Fast reads/writes for state transitions
+- Supports conditional writes via ETags for concurrency control
+- Cost-effective for varying payload sizes
+- Unlimited storage capacity
+- Native versioning support for execution history
+- S3 lifecycle policies for automatic cleanup
 
-**Schema**:
+**S3 Structure**:
 ```
-Table: sp2dl-executions
-├── PK: execution_id (String)
-├── SK: "STATE" | "HISTORY#<timestamp>"
-├── current_state: String
-├── status: RUNNING | SUCCEEDED | FAILED | WAITING
-├── input: JSON
-├── output: JSON
-├── state_data: JSON (state-specific data)
-├── created_at: ISO8601
-├── updated_at: ISO8601
-├── ttl: Number (auto-cleanup)
+Bucket: sp2dl-executions-{account-id}-{region}
+├── executions/
+│   ├── {execution_id}/
+│   │   ├── state.json              # Current execution state
+│   │   │   ├── execution_id: String
+│   │   │   ├── current_state: String
+│   │   │   ├── status: RUNNING | SUCCEEDED | FAILED | WAITING
+│   │   │   ├── input: JSON
+│   │   │   ├── output: JSON
+│   │   │   ├── state_data: JSON (state-specific data)
+│   │   │   ├── created_at: ISO8601
+│   │   │   └── updated_at: ISO8601
+│   │   └── history/
+│   │       ├── {timestamp}-{state_name}.json  # State transition history
+│   │       └── ...
+│   └── ...
+└── callbacks/
+    └── {task_token}.json           # Pending callback tokens
 ```
+
+**Concurrency Control**:
+- Use S3 conditional writes with `If-Match` header (ETag)
+- Optimistic locking prevents lost updates
+- Retry with exponential backoff on conflicts
+
+**Lifecycle Policy**:
+- Transition to S3 Intelligent-Tiering after 30 days
+- Delete completed executions after configurable TTL (default 90 days)
 
 ### 2. Long-Running Task Handling
 
@@ -392,7 +410,7 @@ sp2dl deploy my-workflow.json --stack-name my-workflow
 ```
 
 ### CloudFormation Stack Resources
-1. **DynamoDB Table**: Execution state storage
+1. **S3 Bucket**: Execution state storage (with lifecycle policies)
 2. **SQS Queue**: Callback messages
 3. **Lambda Function**: The durable lambda
 4. **IAM Role**: Lambda execution role
