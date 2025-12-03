@@ -1,4 +1,4 @@
-# SP2DL: Step Functions to Durable Lambda Converter
+# SF2DL: Step Functions to Durable Lambda Converter
 
 ## Overview
 
@@ -8,11 +8,11 @@ This project converts AWS Step Functions state machine definitions (ASL - Amazon
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                        SP2DL Pipeline                           │
+│                        SF2DL Pipeline                           │
 ├─────────────────────────────────────────────────────────────────┤
 │                                                                 │
 │  ┌──────────────┐    ┌──────────────┐    ┌──────────────────┐  │
-│  │ Step Function│───▶│   SP2DL      │───▶│  Durable Lambda  │  │
+│  │ Step Function│───▶│   SF2DL      │───▶│  Durable Lambda  │  │
 │  │  Definition  │    │  Converter   │    │     Package      │  │
 │  │   (ASL JSON) │    │              │    │                  │  │
 │  └──────────────┘    └──────────────┘    └──────────────────┘  │
@@ -44,9 +44,9 @@ This project converts AWS Step Functions state machine definitions (ASL - Amazon
 ## Project Structure
 
 ```
-sp2dl/
+sf2dl/
 ├── src/
-│   ├── sp2dl/                      # Main converter package
+│   ├── sf2dl/                      # Main converter package
 │   │   ├── __init__.py
 │   │   ├── cli.py                  # CLI interface
 │   │   ├── converter.py            # Main conversion orchestrator
@@ -209,9 +209,9 @@ sp2dl/
 
 #### Tasks:
 1. **CLI Interface**
-   - `sp2dl convert <definition.json> -o <output_dir>`
-   - `sp2dl package <output_dir> -o <lambda.zip>`
-   - `sp2dl deploy <lambda.zip> --stack-name <name>`
+   - `sf2dl convert <definition.json> -o <output_dir>`
+   - `sf2dl package <output_dir> -o <lambda.zip>`
+   - `sf2dl deploy <lambda.zip> --stack-name <name>`
 
 2. **CloudFormation Templates**
    - S3 bucket for state storage
@@ -261,7 +261,7 @@ sp2dl/
 
 **S3 Structure**:
 ```
-Bucket: sp2dl-executions-{account-id}-{region}
+Bucket: sf2dl-executions-{account-id}-{region}
 ├── executions/
 │   ├── {execution_id}/
 │   │   ├── state.json              # Current execution state
@@ -390,23 +390,23 @@ Bucket: sp2dl-executions-{account-id}-{region}
 ### Step-by-Step Deployment
 
 ```bash
-# 1. Install sp2dl
-pip install sp2dl
+# 1. Install sf2dl
+pip install sf2dl
 
 # 2. Convert Step Function definition
-sp2dl convert my-workflow.json -o ./output
+sf2dl convert my-workflow.json -o ./output
 
 # 3. Create deployment package
-sp2dl package ./output -o lambda.zip
+sf2dl package ./output -o lambda.zip
 
 # 4. Deploy infrastructure (first time only)
-sp2dl deploy-infra --stack-name my-workflow-infra
+sf2dl deploy-infra --stack-name my-workflow-infra
 
 # 5. Deploy Lambda
-sp2dl deploy lambda.zip --function-name my-durable-lambda
+sf2dl deploy lambda.zip --function-name my-durable-lambda
 
 # Alternative: All-in-one
-sp2dl deploy my-workflow.json --stack-name my-workflow
+sf2dl deploy my-workflow.json --stack-name my-workflow
 ```
 
 ### CloudFormation Stack Resources
